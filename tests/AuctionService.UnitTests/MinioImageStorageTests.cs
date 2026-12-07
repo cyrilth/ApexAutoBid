@@ -89,8 +89,13 @@ public class MinioImageStorageTests
         return image.Encode(format, 90).ToArray();
     }
 
-    [Fact]
-    public async Task CreateThumbnailAsync_WhenSourceIsPng_UploadsWebpThumbnailOf400pxWidth()
+    [Theory]
+    [InlineData(800, 600, 400, 300)]    // landscape: width-bound
+    [InlineData(10, 2_000, 6, 1_200)]   // tall/narrow: height-bound, not stretched to 400 wide
+    [InlineData(200, 150, 200, 150)]    // smaller than the box: never upscaled
+    [InlineData(1, 16_000, 1, 1_200)]   // extreme aspect: stays tiny, each side >= 1px
+    public async Task CreateThumbnailAsync_WhenSourceIsPng_UploadsWebpThumbnailFittedWithinBox(
+        int sourceWidth, int sourceHeight, int expectedWidth, int expectedHeight)
     {
         var s3 = Substitute.For<IAmazonS3>();
         byte[]? uploaded = null;
@@ -104,7 +109,7 @@ public class MinioImageStorageTests
                 Assert.Equal("image/webp", req.ContentType);
                 return Task.FromResult(new PutObjectResponse());
             });
-        var http = new HttpClient(new StubHandler(EncodeBitmap(800, 600, SKEncodedImageFormat.Png)));
+        var http = new HttpClient(new StubHandler(EncodeBitmap(sourceWidth, sourceHeight, SKEncodedImageFormat.Png)));
         var sut = BuildSut(s3, http);
         var key = Guid.NewGuid().ToString();
 
@@ -114,8 +119,8 @@ public class MinioImageStorageTests
         Assert.NotNull(uploaded);
         using var codec = SKCodec.Create(new MemoryStream(uploaded!));
         Assert.Equal(SKEncodedImageFormat.Webp, codec.EncodedFormat);
-        Assert.Equal(400, codec.Info.Width);
-        Assert.Equal(300, codec.Info.Height);
+        Assert.Equal(expectedWidth, codec.Info.Width);
+        Assert.Equal(expectedHeight, codec.Info.Height);
     }
 
     [Theory]

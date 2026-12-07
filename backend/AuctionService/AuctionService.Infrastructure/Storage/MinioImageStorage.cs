@@ -23,7 +23,11 @@ public class MinioImageStorage(
     IOptions<MinioOptions> minioOptions,
     ILogger<MinioImageStorage> logger) : IImageStorage
 {
+    // Thumbnails fit inside ThumbnailMaxWidth x ThumbnailMaxHeight, preserving aspect ratio and
+    // never upscaling. The height cap (3:1) keeps very tall/narrow sources (e.g. 1x16384) from
+    // producing a huge output bitmap that only the width bound would allow.
     private const int ThumbnailMaxWidth = 400;
+    private const int ThumbnailMaxHeight = 1200;
     private const string ThumbnailContentType = "image/webp";
 
     // Restricts decoding to the same content types accepted at upload time (§3.1) — the
@@ -44,6 +48,16 @@ public class MinioImageStorage(
     // full-resolution photos from current cameras and phones (a 24 MP DSLR is ~6000x4000).
     private const int MaxSourceDimension = 16_384;
     private const long MaxSourcePixels = 40_000_000;
+
+    /// <summary>
+    /// Largest size with the source's aspect ratio that fits inside maxWidth x maxHeight,
+    /// never larger than the source itself (no upscaling). Each side is at least 1px.
+    /// </summary>
+    private static (int Width, int Height) FitWithin(int width, int height, int maxWidth, int maxHeight)
+    {
+        var scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
+        return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
+    }
 
     public PresignedUpload CreatePresignedUpload(string contentType, long sizeBytes)
     {
@@ -130,10 +144,8 @@ public class MinioImageStorage(
                 return null;
             }
 
-            // Fit to ThumbnailMaxWidth with proportional height (same as ImageSharp ResizeMode.Max
-            // with a 0 height, which also scales smaller images up to the target width).
-            var height = Math.Max(1, (int)Math.Round(source.Height * (double)ThumbnailMaxWidth / source.Width));
-            var targetInfo = source.Info.WithSize(ThumbnailMaxWidth, height);
+            var (width, height) = FitWithin(source.Width, source.Height, ThumbnailMaxWidth, ThumbnailMaxHeight);
+            var targetInfo = source.Info.WithSize(width, height);
             using var resized = source.Resize(targetInfo,
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
             if (resized is null)
