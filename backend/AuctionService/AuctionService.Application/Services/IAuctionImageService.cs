@@ -21,7 +21,8 @@ public enum ThumbnailOutcome
 {
     Success,
     InvalidKey,
-    SourceNotFound
+    SourceNotFound,
+    InvalidImage
 }
 
 /// <summary>
@@ -42,7 +43,8 @@ public interface IAuctionImageService
     /// Generates a WebP thumbnail for a previously uploaded object key. Returns
     /// <see cref="ThumbnailOutcome.InvalidKey"/> when <paramref name="key"/> is not a bare GUID
     /// (SSRF guard) or <see cref="ThumbnailOutcome.SourceNotFound"/> when the source object
-    /// does not exist.
+    /// does not exist or <see cref="ThumbnailOutcome.InvalidImage"/> when it exists but is not a
+    /// usable image.
     /// </summary>
     Task<(ThumbnailOutcome Outcome, ThumbnailResponse? Response)> CreateThumbnailAsync(
         string key,

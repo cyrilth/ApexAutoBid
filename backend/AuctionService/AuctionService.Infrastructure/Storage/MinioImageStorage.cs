@@ -94,7 +94,7 @@ public class MinioImageStorage(
         return new PresignedUpload(key, uploadUrl, BuildObjectUrl(key), expires);
     }
 
-    public async Task<string?> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default)
+    public async Task<ThumbnailResult> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default)
     {
         var sourceUrl = BuildObjectUrl(key);
         using var response = await http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -103,7 +103,7 @@ public class MinioImageStorage(
         {
             logger.LogWarning("Thumbnail source object {Key} not found (status {StatusCode})",
                 key, response.StatusCode);
-            return null;
+            return ThumbnailResult.SourceNotFound();
         }
 
         await using var thumbnailStream = new MemoryStream();
@@ -119,11 +119,11 @@ public class MinioImageStorage(
             if (codec is null || !SupportedFormats.Contains(codec.EncodedFormat))
             {
                 // Malformed or unsupported source object — reject gracefully rather than 500.
-                // The caller (AuctionImageAppService) maps a null return to ThumbnailOutcome.SourceNotFound.
+                // The caller (AuctionImageAppService) maps InvalidImage to ThumbnailOutcome.InvalidImage (HTTP 422).
                 logger.LogWarning(
                     "Thumbnail source object {Key} could not be decoded as a supported image format (codec result {CodecResult}, format {EncodedFormat})",
                     key, codecResult, codec?.EncodedFormat);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var (sourceWidth, sourceHeight) = (codec.Info.Width, codec.Info.Height);
@@ -134,14 +134,14 @@ public class MinioImageStorage(
                 logger.LogWarning(
                     "Thumbnail source object {Key} rejected: dimensions {Width}x{Height} exceed the decode limit",
                     key, sourceWidth, sourceHeight);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             using var source = SKBitmap.Decode(codec);
             if (source is null || source.Width <= 0 || source.Height <= 0)
             {
                 logger.LogWarning("Thumbnail source object {Key} could not be decoded as a supported image format", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var (width, height) = FitWithin(source.Width, source.Height, ThumbnailMaxWidth, ThumbnailMaxHeight);
@@ -151,7 +151,7 @@ public class MinioImageStorage(
             if (resized is null)
             {
                 logger.LogWarning("Thumbnail source object {Key} could not be resized", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var options = new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, ThumbnailWebpQuality);
@@ -160,7 +160,7 @@ public class MinioImageStorage(
             if (encoded is null)
             {
                 logger.LogWarning("Thumbnail for source object {Key} could not be encoded as WebP", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             encoded.SaveTo(thumbnailStream);
@@ -169,7 +169,7 @@ public class MinioImageStorage(
         {
             logger.LogWarning(ex,
                 "Thumbnail source object {Key} could not be decoded as a supported image format", key);
-            return null;
+            return ThumbnailResult.InvalidImage();
         }
 
         thumbnailStream.Position = 0;
@@ -187,7 +187,7 @@ public class MinioImageStorage(
 
         logger.LogInformation("Generated thumbnail {ThumbnailKey} from source object {Key}", thumbnailKey, key);
 
-        return BuildObjectUrl(thumbnailKey);
+        return ThumbnailResult.Created(BuildObjectUrl(thumbnailKey));
     }
 
     public async Task<long?> TryGetObjectSizeAsync(string key, CancellationToken cancellationToken = default)

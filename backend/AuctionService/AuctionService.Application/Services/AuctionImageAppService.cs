@@ -59,10 +59,14 @@ public class AuctionImageAppService(
         if (!Guid.TryParse(key, out var parsed))
             return (ThumbnailOutcome.InvalidKey, null);
 
-        var thumbnailUrl = await storage.CreateThumbnailAsync(parsed.ToString(), ct);
-        if (thumbnailUrl is null)
-            return (ThumbnailOutcome.SourceNotFound, null);
+        var result = await storage.CreateThumbnailAsync(parsed.ToString(), ct);
 
-        return (ThumbnailOutcome.Success, new ThumbnailResponse { ThumbnailUrl = thumbnailUrl });
+        return result.Status switch
+        {
+            ThumbnailStatus.Created =>
+                (ThumbnailOutcome.Success, new ThumbnailResponse { ThumbnailUrl = result.Url! }),
+            ThumbnailStatus.SourceNotFound => (ThumbnailOutcome.SourceNotFound, null),
+            _ => (ThumbnailOutcome.InvalidImage, null)
+        };
     }
 }
