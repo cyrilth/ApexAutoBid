@@ -64,6 +64,18 @@ public class ThumbnailTests
         Assert.Null(response);
     }
 
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenStorageReturnsUnknownStatus_Throws()
+    {
+        var storage = Substitute.For<IImageStorage>();
+        storage.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ThumbnailResult((ThumbnailStatus)999));
+        var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
+
+        await Assert.ThrowsAsync<System.Diagnostics.UnreachableException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+    }
+
     [Theory]
     [InlineData("http://evil.com/x")]
     [InlineData("../secret")]

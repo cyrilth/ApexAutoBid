@@ -1,3 +1,4 @@
+using System.Net;
 using AuctionService.Application.Configuration;
 using AuctionService.Application.Services;
 using Amazon.S3;
@@ -99,11 +100,23 @@ public class MinioImageStorage(
         var sourceUrl = BuildObjectUrl(key);
         using var response = await http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        // Only "the object isn't there" is SourceNotFound (404 to the client). 403 counts too:
+        // S3-compatible stores answer 403 AccessDenied instead of 404 for a missing key when
+        // anonymous users have GetObject but not ListBucket — a valid production bucket policy.
+        // Anything else (5xx, gateway/transient errors) is a real failure: throw, so the global
+        // handler returns 500 instead of misreporting an outage as a missing image.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
         {
             logger.LogWarning("Thumbnail source object {Key} not found (status {StatusCode})",
                 key, response.StatusCode);
             return ThumbnailResult.SourceNotFound();
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"Fetching thumbnail source object failed with status {(int)response.StatusCode}.",
+                inner: null, statusCode: response.StatusCode);
         }
 
         await using var thumbnailStream = new MemoryStream();

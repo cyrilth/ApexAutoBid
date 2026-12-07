@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AuctionService.Application.Configuration;
 using AuctionService.Application.DTOs;
 using Microsoft.Extensions.Options;
@@ -66,7 +67,10 @@ public class AuctionImageAppService(
             ThumbnailStatus.Created =>
                 (ThumbnailOutcome.Success, new ThumbnailResponse { ThumbnailUrl = result.Url! }),
             ThumbnailStatus.SourceNotFound => (ThumbnailOutcome.SourceNotFound, null),
-            _ => (ThumbnailOutcome.InvalidImage, null)
+            ThumbnailStatus.InvalidImage => (ThumbnailOutcome.InvalidImage, null),
+            // Fail loudly (global handler → 500) rather than silently mapping a status added
+            // later (e.g. "storage unavailable") to a client-visible 4xx.
+            _ => throw new UnreachableException($"Unhandled thumbnail status '{result.Status}'.")
         };
     }
 }

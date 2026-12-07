@@ -125,16 +125,37 @@ public class MinioImageStorageTests
         Assert.Equal(expectedHeight, codec.Info.Height);
     }
 
-    [Fact]
-    public async Task CreateThumbnailAsync_WhenSourceObjectIsMissing_ReturnsSourceNotFoundWithoutUpload()
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.NotFound)]
+    [InlineData(System.Net.HttpStatusCode.Forbidden)] // S3 answer for a missing key without ListBucket
+    public async Task CreateThumbnailAsync_WhenSourceObjectIsMissing_ReturnsSourceNotFoundWithoutUpload(
+        System.Net.HttpStatusCode status)
     {
         var s3 = Substitute.For<IAmazonS3>();
-        var sut = BuildSut(s3, new HttpClient(new StubHandler([], System.Net.HttpStatusCode.NotFound)));
+        var sut = BuildSut(s3, new HttpClient(new StubHandler([], status)));
 
         var result = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
         Assert.Equal(ThumbnailStatus.SourceNotFound, result.Status);
         Assert.Null(result.Url);
+        await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.InternalServerError)]
+    [InlineData(System.Net.HttpStatusCode.BadGateway)]
+    [InlineData(System.Net.HttpStatusCode.ServiceUnavailable)]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized)]
+    public async Task CreateThumbnailAsync_WhenSourceFetchFailsOtherwise_ThrowsInsteadOfReportingNotFound(
+        System.Net.HttpStatusCode status)
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        var sut = BuildSut(s3, new HttpClient(new StubHandler([], status)));
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+
+        Assert.Equal(status, ex.StatusCode);
         await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
     }
 
