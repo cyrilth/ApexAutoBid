@@ -1,6 +1,7 @@
 using Amazon.S3;
 using Amazon.S3.Model;
 using AuctionService.Application.Configuration;
+using AuctionService.Application.Services;
 using AuctionService.Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -72,10 +73,10 @@ public class MinioImageStorageTests
 
     // ── CreateThumbnailAsync ─────────────────────────────────────────────────
 
-    private sealed class StubHandler(byte[] body) : HttpMessageHandler
+    private sealed class StubHandler(byte[] body, System.Net.HttpStatusCode status = System.Net.HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
-            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new ByteArrayContent(body)
             });
@@ -115,7 +116,8 @@ public class MinioImageStorageTests
 
         var url = await sut.CreateThumbnailAsync(key, TestContext.Current.CancellationToken);
 
-        Assert.Equal($"http://localhost:9000/auction-images/thumbs/{key}.webp", url);
+        Assert.Equal(ThumbnailStatus.Created, url.Status);
+        Assert.Equal($"http://localhost:9000/auction-images/thumbs/{key}.webp", url.Url);
         Assert.NotNull(uploaded);
         using var codec = SKCodec.Create(new MemoryStream(uploaded!));
         Assert.Equal(SKEncodedImageFormat.Webp, codec.EncodedFormat);
@@ -124,9 +126,43 @@ public class MinioImageStorageTests
     }
 
     [Theory]
+    [InlineData(System.Net.HttpStatusCode.NotFound)]
+    [InlineData(System.Net.HttpStatusCode.Forbidden)] // S3 answer for a missing key without ListBucket
+    public async Task CreateThumbnailAsync_WhenSourceObjectIsMissing_ReturnsSourceNotFoundWithoutUpload(
+        System.Net.HttpStatusCode status)
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        var sut = BuildSut(s3, new HttpClient(new StubHandler([], status)));
+
+        var result = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ThumbnailStatus.SourceNotFound, result.Status);
+        Assert.Null(result.Url);
+        await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.InternalServerError)]
+    [InlineData(System.Net.HttpStatusCode.BadGateway)]
+    [InlineData(System.Net.HttpStatusCode.ServiceUnavailable)]
+    [InlineData(System.Net.HttpStatusCode.Unauthorized)]
+    public async Task CreateThumbnailAsync_WhenSourceFetchFailsOtherwise_ThrowsInsteadOfReportingNotFound(
+        System.Net.HttpStatusCode status)
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        var sut = BuildSut(s3, new HttpClient(new StubHandler([], status)));
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+
+        Assert.Equal(status, ex.StatusCode);
+        await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
     [InlineData(SKEncodedImageFormat.Gif)]
     [InlineData(SKEncodedImageFormat.Bmp)]
-    public async Task CreateThumbnailAsync_WhenSourceFormatIsUnsupported_ReturnsNullWithoutUpload(
+    public async Task CreateThumbnailAsync_WhenSourceFormatIsUnsupported_ReturnsInvalidImageWithoutUpload(
         SKEncodedImageFormat format)
     {
         var s3 = Substitute.For<IAmazonS3>();
@@ -135,26 +171,28 @@ public class MinioImageStorageTests
 
         var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Null(url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
+        Assert.Null(url.Url);
         await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task CreateThumbnailAsync_WhenSourceIsGarbage_ReturnsNull()
+    public async Task CreateThumbnailAsync_WhenSourceIsGarbage_ReturnsInvalidImage()
     {
         var s3 = Substitute.For<IAmazonS3>();
         var sut = BuildSut(s3, new HttpClient(new StubHandler([1, 2, 3, 4, 5])));
 
         var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Null(url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
+        Assert.Null(url.Url);
     }
 
     [Theory]
     [InlineData(30_000, 30_000)] // 900 MP — over both limits
     [InlineData(20_000, 10)]     // tiny pixel count, but one side over the max dimension
     [InlineData(8_000, 8_000)]   // both sides fine, 64 MP over the pixel limit
-    public async Task CreateThumbnailAsync_WhenDeclaredDimensionsExceedLimit_ReturnsNullWithoutDecoding(
+    public async Task CreateThumbnailAsync_WhenDeclaredDimensionsExceedLimit_ReturnsInvalidImageWithoutDecoding(
         int width, int height)
     {
         var bytes = WithPngDimensions(EncodeBitmap(1, 1, SKEncodedImageFormat.Png), width, height);
@@ -172,7 +210,8 @@ public class MinioImageStorageTests
 
         var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Null(url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
+        Assert.Null(url.Url);
         await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
     }
 

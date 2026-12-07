@@ -7,6 +7,37 @@ namespace AuctionService.Application.Services;
 /// </summary>
 public record PresignedUpload(string Key, string UploadUrl, string ObjectUrl, DateTime ExpiresAt);
 
+/// <summary>Outcome category of a thumbnail-generation attempt.</summary>
+public enum ThumbnailStatus
+{
+    /// <summary>Thumbnail generated and uploaded; <see cref="ThumbnailResult.Url"/> is set.</summary>
+    Created,
+
+    /// <summary>The source object does not exist in the bucket.</summary>
+    SourceNotFound,
+
+    /// <summary>The source object exists but is not a usable image (corrupt, unsupported format, or over the decode limits).</summary>
+    InvalidImage
+}
+
+/// <summary>Result of <see cref="IImageStorage.CreateThumbnailAsync"/>; <see cref="Url"/> is non-null only when <see cref="Status"/> is <see cref="ThumbnailStatus.Created"/>.</summary>
+public record ThumbnailResult(ThumbnailStatus Status, string? Url = null)
+{
+    // Enforced at construction: Created always carries a non-blank URL, and no other status
+    // carries one. Prefer the factory methods below.
+    public string? Url { get; init; } = Status == ThumbnailStatus.Created
+        ? (string.IsNullOrWhiteSpace(Url)
+            ? throw new ArgumentException("A Created thumbnail result requires a URL.", nameof(Url))
+            : Url)
+        : (Url is null
+            ? null
+            : throw new ArgumentException($"A {Status} thumbnail result must not carry a URL.", nameof(Url)));
+
+    public static ThumbnailResult Created(string url) => new(ThumbnailStatus.Created, url);
+    public static ThumbnailResult SourceNotFound() => new(ThumbnailStatus.SourceNotFound);
+    public static ThumbnailResult InvalidImage() => new(ThumbnailStatus.InvalidImage);
+}
+
 /// <summary>
 /// Abstraction over the S3-compatible object store (MinIO in dev/self-hosted; any
 /// S3-compatible provider in production — see <c>Docs/Requirements.md</c> §8.4). Kept in
@@ -22,11 +53,12 @@ public interface IImageStorage
     PresignedUpload CreatePresignedUpload(string contentType, long sizeBytes);
 
     /// <summary>
-    /// Downloads the original object (anonymous read), resizes it to a max-400px-wide WebP
-    /// thumbnail, uploads it to <c>thumbs/{key}.webp</c>, and returns its public URL. Returns
-    /// <see langword="null"/> if the source object is missing.
+    /// Downloads the original object (anonymous read), resizes it to a WebP thumbnail
+    /// fitting within 400x1200 (never upscaled), uploads it to <c>thumbs/{key}.webp</c>, and returns its public URL.
+    /// Returns <see cref="ThumbnailStatus.SourceNotFound"/> if the source object is missing and
+    /// <see cref="ThumbnailStatus.InvalidImage"/> if it exists but cannot be used as an image.
     /// </summary>
-    Task<string?> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default);
+    Task<ThumbnailResult> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// HEADs the public object URL and returns its <c>Content-Length</c>, or <see langword="null"/>

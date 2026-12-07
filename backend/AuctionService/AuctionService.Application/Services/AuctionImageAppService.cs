@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AuctionService.Application.Configuration;
 using AuctionService.Application.DTOs;
 using Microsoft.Extensions.Options;
@@ -59,10 +60,24 @@ public class AuctionImageAppService(
         if (!Guid.TryParse(key, out var parsed))
             return (ThumbnailOutcome.InvalidKey, null);
 
-        var thumbnailUrl = await storage.CreateThumbnailAsync(parsed.ToString(), ct);
-        if (thumbnailUrl is null)
-            return (ThumbnailOutcome.SourceNotFound, null);
+        var result = await storage.CreateThumbnailAsync(parsed.ToString(), ct);
 
-        return (ThumbnailOutcome.Success, new ThumbnailResponse { ThumbnailUrl = thumbnailUrl });
+        return result.Status switch
+        {
+            ThumbnailStatus.Created =>
+                // ThumbnailResult enforces a URL for Created at construction; this guard also
+                // covers a `with` copy that cleared it.
+                (ThumbnailOutcome.Success, new ThumbnailResponse
+                {
+                    ThumbnailUrl = string.IsNullOrWhiteSpace(result.Url)
+                        ? throw new InvalidOperationException("Storage reported a created thumbnail without a URL.")
+                        : result.Url
+                }),
+            ThumbnailStatus.SourceNotFound => (ThumbnailOutcome.SourceNotFound, null),
+            ThumbnailStatus.InvalidImage => (ThumbnailOutcome.InvalidImage, null),
+            // Fail loudly (global handler → 500) rather than silently mapping a status added
+            // later (e.g. "storage unavailable") to a client-visible 4xx.
+            _ => throw new UnreachableException($"Unhandled thumbnail status '{result.Status}'.")
+        };
     }
 }

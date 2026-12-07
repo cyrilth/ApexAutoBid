@@ -1,3 +1,4 @@
+using System.Net;
 using AuctionService.Application.Configuration;
 using AuctionService.Application.Services;
 using Amazon.S3;
@@ -94,16 +95,28 @@ public class MinioImageStorage(
         return new PresignedUpload(key, uploadUrl, BuildObjectUrl(key), expires);
     }
 
-    public async Task<string?> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default)
+    public async Task<ThumbnailResult> CreateThumbnailAsync(string key, CancellationToken cancellationToken = default)
     {
         var sourceUrl = BuildObjectUrl(key);
         using var response = await http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
 
-        if (!response.IsSuccessStatusCode)
+        // Only "the object isn't there" is SourceNotFound (404 to the client). 403 counts too:
+        // S3-compatible stores answer 403 AccessDenied instead of 404 for a missing key when
+        // anonymous users have GetObject but not ListBucket — a valid production bucket policy.
+        // Anything else (5xx, gateway/transient errors) is a real failure: throw, so the global
+        // handler returns 500 instead of misreporting an outage as a missing image.
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
         {
             logger.LogWarning("Thumbnail source object {Key} not found (status {StatusCode})",
                 key, response.StatusCode);
-            return null;
+            return ThumbnailResult.SourceNotFound();
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"Fetching thumbnail source object failed with status {(int)response.StatusCode}.",
+                inner: null, statusCode: response.StatusCode);
         }
 
         await using var thumbnailStream = new MemoryStream();
@@ -119,11 +132,11 @@ public class MinioImageStorage(
             if (codec is null || !SupportedFormats.Contains(codec.EncodedFormat))
             {
                 // Malformed or unsupported source object — reject gracefully rather than 500.
-                // The caller (AuctionImageAppService) maps a null return to ThumbnailOutcome.SourceNotFound.
+                // The caller (AuctionImageAppService) maps InvalidImage to ThumbnailOutcome.InvalidImage (HTTP 422).
                 logger.LogWarning(
                     "Thumbnail source object {Key} could not be decoded as a supported image format (codec result {CodecResult}, format {EncodedFormat})",
                     key, codecResult, codec?.EncodedFormat);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var (sourceWidth, sourceHeight) = (codec.Info.Width, codec.Info.Height);
@@ -134,14 +147,14 @@ public class MinioImageStorage(
                 logger.LogWarning(
                     "Thumbnail source object {Key} rejected: dimensions {Width}x{Height} exceed the decode limit",
                     key, sourceWidth, sourceHeight);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             using var source = SKBitmap.Decode(codec);
             if (source is null || source.Width <= 0 || source.Height <= 0)
             {
                 logger.LogWarning("Thumbnail source object {Key} could not be decoded as a supported image format", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var (width, height) = FitWithin(source.Width, source.Height, ThumbnailMaxWidth, ThumbnailMaxHeight);
@@ -151,7 +164,7 @@ public class MinioImageStorage(
             if (resized is null)
             {
                 logger.LogWarning("Thumbnail source object {Key} could not be resized", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             var options = new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, ThumbnailWebpQuality);
@@ -160,7 +173,7 @@ public class MinioImageStorage(
             if (encoded is null)
             {
                 logger.LogWarning("Thumbnail for source object {Key} could not be encoded as WebP", key);
-                return null;
+                return ThumbnailResult.InvalidImage();
             }
 
             encoded.SaveTo(thumbnailStream);
@@ -169,7 +182,7 @@ public class MinioImageStorage(
         {
             logger.LogWarning(ex,
                 "Thumbnail source object {Key} could not be decoded as a supported image format", key);
-            return null;
+            return ThumbnailResult.InvalidImage();
         }
 
         thumbnailStream.Position = 0;
@@ -187,7 +200,7 @@ public class MinioImageStorage(
 
         logger.LogInformation("Generated thumbnail {ThumbnailKey} from source object {Key}", thumbnailKey, key);
 
-        return BuildObjectUrl(thumbnailKey);
+        return ThumbnailResult.Created(BuildObjectUrl(thumbnailKey));
     }
 
     public async Task<long?> TryGetObjectSizeAsync(string key, CancellationToken cancellationToken = default)

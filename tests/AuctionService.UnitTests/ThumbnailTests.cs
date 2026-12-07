@@ -36,7 +36,7 @@ public class ThumbnailTests
         var key = Guid.NewGuid().ToString();
         var expectedUrl = $"http://localhost:9000/auction-images/thumbs/{key}.webp";
         var storage = Substitute.For<IImageStorage>();
-        storage.CreateThumbnailAsync(key, Arg.Any<CancellationToken>()).Returns(expectedUrl);
+        storage.CreateThumbnailAsync(key, Arg.Any<CancellationToken>()).Returns(ThumbnailResult.Created(expectedUrl));
         var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
 
         var (outcome, response) = await sut.CreateThumbnailAsync(key, TestContext.Current.CancellationToken);
@@ -44,6 +44,66 @@ public class ThumbnailTests
         Assert.Equal(ThumbnailOutcome.Success, outcome);
         Assert.NotNull(response);
         Assert.Equal(expectedUrl, response!.ThumbnailUrl);
+    }
+
+    [Theory]
+    [InlineData(ThumbnailStatus.SourceNotFound, ThumbnailOutcome.SourceNotFound)]
+    [InlineData(ThumbnailStatus.InvalidImage, ThumbnailOutcome.InvalidImage)]
+    public async Task CreateThumbnailAsync_MapsStorageStatusToOutcome(
+        ThumbnailStatus status, ThumbnailOutcome expected)
+    {
+        var storage = Substitute.For<IImageStorage>();
+        storage.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ThumbnailResult(status));
+        var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
+
+        var (outcome, response) = await sut.CreateThumbnailAsync(
+            Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, outcome);
+        Assert.Null(response);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ThumbnailResult_CreatedWithoutUrl_Throws(string? url)
+    {
+        Assert.Throws<ArgumentException>(() => new ThumbnailResult(ThumbnailStatus.Created, url));
+    }
+
+    [Theory]
+    [InlineData(ThumbnailStatus.SourceNotFound)]
+    [InlineData(ThumbnailStatus.InvalidImage)]
+    public void ThumbnailResult_NonCreatedWithUrl_Throws(ThumbnailStatus status)
+    {
+        Assert.Throws<ArgumentException>(() => new ThumbnailResult(status, "http://x/thumbs/a.webp"));
+    }
+
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenCreatedResultHasNoUrl_ThrowsInsteadOfReturningNullUrl()
+    {
+        var storage = Substitute.For<IImageStorage>();
+        // A `with` copy bypasses the constructor check — the app service must still refuse it.
+        storage.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ThumbnailResult.Created("http://x/thumbs/a.webp") with { Url = null });
+        var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenStorageReturnsUnknownStatus_Throws()
+    {
+        var storage = Substitute.For<IImageStorage>();
+        storage.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(new ThumbnailResult((ThumbnailStatus)999));
+        var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
+
+        await Assert.ThrowsAsync<System.Diagnostics.UnreachableException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -139,6 +199,21 @@ public class ThumbnailTests
         var result = await controller.CreateThumbnail(new ThumbnailRequest { Key = Guid.NewGuid().ToString() });
 
         Assert.IsType<NotFoundObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task CreateThumbnail_WhenInvalidImage_Returns422WithInvalidImageProblem()
+    {
+        _imageService.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns((ThumbnailOutcome.InvalidImage, (ThumbnailResponse?)null));
+        var controller = BuildController();
+
+        var result = await controller.CreateThumbnail(new ThumbnailRequest { Key = Guid.NewGuid().ToString() });
+
+        var unprocessable = Assert.IsType<UnprocessableEntityObjectResult>(result.Result);
+        var problem = Assert.IsType<ProblemDetails>(unprocessable.Value);
+        Assert.Equal(StatusCodes.Status422UnprocessableEntity, problem.Status);
+        Assert.Equal("Invalid image", problem.Title);
     }
 
     [Fact]
