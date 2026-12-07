@@ -337,6 +337,13 @@ public class AuctionsController(
                 Detail = $"No uploaded object was found for key '{request.Key}'.",
                 Status = StatusCodes.Status404NotFound
             }),
+            ThumbnailOutcome.InvalidImage => UnprocessableEntity(new ProblemDetails
+            {
+                Title = "Invalid image",
+                Detail = "The uploaded object is not a supported image (JPEG, PNG or WebP within the size limits) " +
+                         "or could not be processed.",
+                Status = StatusCodes.Status422UnprocessableEntity
+            }),
             _ => Ok(response)
         };
     }
