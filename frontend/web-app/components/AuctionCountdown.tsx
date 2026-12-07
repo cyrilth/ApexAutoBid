@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import Countdown, { type CountdownRenderProps } from "react-countdown";
 
 interface AuctionCountdownProps {
@@ -46,9 +47,33 @@ function renderer({ days, hours, minutes, seconds, completed }: CountdownRenderP
  * SignalR in a later task (Phase 7 Task 8+); this is deliberately just the
  * clock.
  */
+const subscribeNoop = () => () => {};
+
 export function AuctionCountdown({ auctionEnd, isLive }: AuctionCountdownProps) {
+  // false during SSR and the hydration pass, true on every client render after. react-countdown
+  // derives its text from `Date.now()`, which differs between the server render and hydration
+  // (different seconds, at minimum) -- a guaranteed text mismatch (React error #418) if rendered
+  // in the first pass. So the ticking clock only mounts after hydration; the server emits a
+  // same-shaped placeholder instead (no layout shift).
+  const mounted = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false,
+  );
+
   if (!isLive) {
     return null;
+  }
+
+  if (!mounted) {
+    return (
+      <div>
+        <p className="text-sm text-slate-500">Time remaining</p>
+        <p className="text-2xl font-bold tabular-nums text-primary-700" aria-hidden="true">
+          --h --m --s
+        </p>
+      </div>
+    );
   }
 
   return (
