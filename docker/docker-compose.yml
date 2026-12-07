@@ -129,6 +129,11 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: apex-rabbitmq
+    # Fixed hostname: RabbitMQ keys its data dir by node name (rabbit@<hostname>). With
+    # Compose's default random container hostname, every recreate starts a fresh node,
+    # so durable queues vanish from the volume and events published before each consumer
+    # re-declares its queue are silently dropped.
+    hostname: rabbitmq
     restart: unless-stopped
     ports:
       # Loopback-only (rabbitmq.conf permits guest/guest over TCP — publishing on
@@ -486,7 +491,15 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      # Bidding publishes AuctionFinished for already-expired auctions right at startup.
+      # Every consumer of it must be healthy first — their /health/ready includes the
+      # MassTransit bus check, so their queues are declared and bound — or those events
+      # are dropped on an empty broker (seen: search index left an ended auction "Live").
       auction-svc:
+        condition: service_healthy
+      search-svc:
+        condition: service_healthy
+      notification-svc:
         condition: service_healthy
       identity-svc:
         condition: service_healthy
