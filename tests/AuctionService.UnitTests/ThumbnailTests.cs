@@ -64,6 +64,36 @@ public class ThumbnailTests
         Assert.Null(response);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void ThumbnailResult_CreatedWithoutUrl_Throws(string? url)
+    {
+        Assert.Throws<ArgumentException>(() => new ThumbnailResult(ThumbnailStatus.Created, url));
+    }
+
+    [Theory]
+    [InlineData(ThumbnailStatus.SourceNotFound)]
+    [InlineData(ThumbnailStatus.InvalidImage)]
+    public void ThumbnailResult_NonCreatedWithUrl_Throws(ThumbnailStatus status)
+    {
+        Assert.Throws<ArgumentException>(() => new ThumbnailResult(status, "http://x/thumbs/a.webp"));
+    }
+
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenCreatedResultHasNoUrl_ThrowsInsteadOfReturningNullUrl()
+    {
+        var storage = Substitute.For<IImageStorage>();
+        // A `with` copy bypasses the constructor check — the app service must still refuse it.
+        storage.CreateThumbnailAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(ThumbnailResult.Created("http://x/thumbs/a.webp") with { Url = null });
+        var sut = new AuctionImageAppService(storage, Options.Create(SampleImagesOptions()));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken));
+    }
+
     [Fact]
     public async Task CreateThumbnailAsync_WhenStorageReturnsUnknownStatus_Throws()
     {

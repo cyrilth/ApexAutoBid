@@ -23,6 +23,16 @@ public enum ThumbnailStatus
 /// <summary>Result of <see cref="IImageStorage.CreateThumbnailAsync"/>; <see cref="Url"/> is non-null only when <see cref="Status"/> is <see cref="ThumbnailStatus.Created"/>.</summary>
 public record ThumbnailResult(ThumbnailStatus Status, string? Url = null)
 {
+    // Enforced at construction: Created always carries a non-blank URL, and no other status
+    // carries one. Prefer the factory methods below.
+    public string? Url { get; init; } = Status == ThumbnailStatus.Created
+        ? (string.IsNullOrWhiteSpace(Url)
+            ? throw new ArgumentException("A Created thumbnail result requires a URL.", nameof(Url))
+            : Url)
+        : (Url is null
+            ? null
+            : throw new ArgumentException($"A {Status} thumbnail result must not carry a URL.", nameof(Url)));
+
     public static ThumbnailResult Created(string url) => new(ThumbnailStatus.Created, url);
     public static ThumbnailResult SourceNotFound() => new(ThumbnailStatus.SourceNotFound);
     public static ThumbnailResult InvalidImage() => new(ThumbnailStatus.InvalidImage);

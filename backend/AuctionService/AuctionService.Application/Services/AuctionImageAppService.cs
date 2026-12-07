@@ -65,7 +65,14 @@ public class AuctionImageAppService(
         return result.Status switch
         {
             ThumbnailStatus.Created =>
-                (ThumbnailOutcome.Success, new ThumbnailResponse { ThumbnailUrl = result.Url! }),
+                // ThumbnailResult enforces a URL for Created at construction; this guard also
+                // covers a `with` copy that cleared it.
+                (ThumbnailOutcome.Success, new ThumbnailResponse
+                {
+                    ThumbnailUrl = string.IsNullOrWhiteSpace(result.Url)
+                        ? throw new InvalidOperationException("Storage reported a created thumbnail without a URL.")
+                        : result.Url
+                }),
             ThumbnailStatus.SourceNotFound => (ThumbnailOutcome.SourceNotFound, null),
             ThumbnailStatus.InvalidImage => (ThumbnailOutcome.InvalidImage, null),
             // Fail loudly (global handler → 500) rather than silently mapping a status added
