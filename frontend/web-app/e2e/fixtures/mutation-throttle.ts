@@ -98,7 +98,12 @@ export async function throttleMutation(): Promise<void> {
       const recent = readLog(now);
       if (recent.length < LIMIT) {
         recent.push(now);
-        fs.writeFileSync(LOG_PATH, JSON.stringify(recent));
+        // Atomic replace: write a temp file, then rename over the log. A crash mid-write
+        // leaves the previous log intact instead of truncated JSON (which readLog would treat
+        // as an empty history, reopening the post-failure 429 burst this file exists to stop).
+        const tmpPath = `${LOG_PATH}.${process.pid}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(recent));
+        fs.renameSync(tmpPath, LOG_PATH);
         return 0;
       }
       return WINDOW_MS - (now - recent[0]) + RESET_BUFFER_MS;

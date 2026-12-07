@@ -145,6 +145,51 @@ public class MinioImageStorageTests
         Assert.Null(url);
     }
 
+    [Theory]
+    [InlineData(30_000, 30_000)] // 900 MP — over both limits
+    [InlineData(20_000, 10)]     // tiny pixel count, but one side over the max dimension
+    [InlineData(8_000, 8_000)]   // both sides fine, 64 MP over the pixel limit
+    public async Task CreateThumbnailAsync_WhenDeclaredDimensionsExceedLimit_ReturnsNullWithoutDecoding(
+        int width, int height)
+    {
+        var bytes = WithPngDimensions(EncodeBitmap(1, 1, SKEncodedImageFormat.Png), width, height);
+        // Sanity: the codec reads the forged header, so the rejection below is the dimension
+        // guard and not a generic decode failure.
+        using (var codec = SKCodec.Create(new MemoryStream(bytes)))
+        {
+            Assert.NotNull(codec);
+            Assert.Equal(width, codec.Info.Width);
+            Assert.Equal(height, codec.Info.Height);
+        }
+
+        var s3 = Substitute.For<IAmazonS3>();
+        var sut = BuildSut(s3, new HttpClient(new StubHandler(bytes)));
+
+        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+
+        Assert.Null(url);
+        await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    // Rewrites a PNG's IHDR width/height (big-endian at offsets 16/20) and its CRC, producing a
+    // small file whose header declares huge dimensions — a decompression-bomb stand-in.
+    private static byte[] WithPngDimensions(byte[] png, int width, int height)
+    {
+        var bytes = (byte[])png.Clone();
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(16), width);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes.AsSpan(20), height);
+        // CRC-32 over chunk type + data: bytes 12..28 ("IHDR" + 13 data bytes).
+        uint crc = 0xFFFFFFFF;
+        foreach (var b in bytes.AsSpan(12, 17))
+        {
+            crc ^= b;
+            for (var i = 0; i < 8; i++)
+                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320 : crc >> 1;
+        }
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bytes.AsSpan(29), ~crc);
+        return bytes;
+    }
+
     // SkiaSharp cannot encode GIF: a valid 1x1 GIF89a.
     private static readonly byte[] MinimalGif = Convert.FromBase64String(
         "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");

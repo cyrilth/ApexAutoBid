@@ -38,6 +38,13 @@ public class MinioImageStorage(
     // Matches the previous ImageSharp default WebP encoder (lossy, quality 75).
     private const int ThumbnailWebpQuality = 75;
 
+    // Decompression-bomb guard. The upload limit caps bytes, not pixels: a tiny, highly
+    // compressed PNG can declare e.g. 30000x30000 and expand to GBs once decoded. The header's
+    // dimensions are checked before any pixels are decoded. 40 MP (~160 MB as RGBA) covers
+    // full-resolution photos from current cameras and phones (a 24 MP DSLR is ~6000x4000).
+    private const int MaxSourceDimension = 16_384;
+    private const long MaxSourcePixels = 40_000_000;
+
     public PresignedUpload CreatePresignedUpload(string contentType, long sizeBytes)
     {
         var key = Guid.NewGuid().ToString();
@@ -102,6 +109,17 @@ public class MinioImageStorage(
                 logger.LogWarning(
                     "Thumbnail source object {Key} could not be decoded as a supported image format (codec result {CodecResult}, format {EncodedFormat})",
                     key, codecResult, codec?.EncodedFormat);
+                return null;
+            }
+
+            var (sourceWidth, sourceHeight) = (codec.Info.Width, codec.Info.Height);
+            if (sourceWidth <= 0 || sourceHeight <= 0
+                || sourceWidth > MaxSourceDimension || sourceHeight > MaxSourceDimension
+                || (long)sourceWidth * sourceHeight > MaxSourcePixels)
+            {
+                logger.LogWarning(
+                    "Thumbnail source object {Key} rejected: dimensions {Width}x{Height} exceed the decode limit",
+                    key, sourceWidth, sourceHeight);
                 return null;
             }
 
