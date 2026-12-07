@@ -41,13 +41,20 @@ export async function fetchSearch(params: Record<string, string> = {}): Promise<
 }
 
 /**
- * Every seeded auction in one request. `pageSize=50` is `ItemSearchDefaults.MaxPageSize`
- * (SearchService.Domain.Models.ItemSearchDefaults) -- comfortably above the ~10-item seed set,
- * so this always returns the full set in a single page regardless of how many exist.
+ * Every auction in the index, across ALL pages. `pageSize=50` is `ItemSearchDefaults.MaxPageSize`
+ * (SearchService.Domain.Models.ItemSearchDefaults; the API 400s above it), and the DB grows well
+ * past one page once earlier e2e runs leave their created auctions behind -- so this follows
+ * `pageCount` rather than assuming the whole set fits in one response.
  */
 export async function fetchAllAuctions(): Promise<AuctionItem[]> {
-  const result = await fetchSearch({ ...DEFAULT_QUERY_PARAMS, pageSize: "50" });
-  return result.results;
+  const base = { ...DEFAULT_QUERY_PARAMS, pageSize: "50" };
+  const first = await fetchSearch({ ...base, pageNumber: "1" });
+  const all = [...first.results];
+  for (let page = 2; page <= first.pageCount; page++) {
+    const next = await fetchSearch({ ...base, pageNumber: String(page) });
+    all.push(...next.results);
+  }
+  return all;
 }
 
 /** `GET api/bids/{auctionId}` -- same endpoint `lib/bid-service.ts` fetches server-side. */

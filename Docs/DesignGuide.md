@@ -80,7 +80,7 @@ Badges use the tint-background + dark-text pattern (e.g., `bg-primary-100 text-p
 
 ## 5. Imagery
 
-- **Card thumbnails:** fixed `aspect-[4/3]` box, `object-cover`, via `next/image`. Use `ThumbnailUrl` when present (400px-wide WebP from the ImageSharp pipeline), falling back to `ImageUrl` (`Requirements.md` §3.1).
+- **Card thumbnails:** fixed `aspect-[4/3]` box, `object-cover`, via `next/image`. Use `ThumbnailUrl` when present (WebP up to 400px wide from the SkiaSharp pipeline), falling back to `ImageUrl` (`Requirements.md` §3.1).
 - **Detail page:** full `ImageUrl` in a `aspect-video` (16:9) container, `object-cover`, rounded corners (`rounded-lg`).
 - **Missing image placeholder:** `bg-slate-100` box with a centered slate car icon — never a broken-image glyph. Place one shared `<CarImage>` component in `components/` and use it everywhere an auction image renders.
 

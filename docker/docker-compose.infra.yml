@@ -105,6 +105,9 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     container_name: apex-rabbitmq
+    # Fixed hostname so durable queues persist across container recreation
+    # (RabbitMQ keys its data dir by node name; see docker-compose.yml).
+    hostname: rabbitmq
     # Bound to loopback only: rabbitmq.conf sets loopback_users = none, which makes the
     # default guest/guest usable over TCP — publishing on 0.0.0.0 would expose it to the LAN.
     # Host `dotnet run` still reaches localhost; containers use the internal `rabbitmq` hostname.

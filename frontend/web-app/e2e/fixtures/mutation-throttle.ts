@@ -24,39 +24,92 @@
  * create-auction submits; `LIMIT` stays below the server's real `PermitLimit` (10) purely as a
  * safety margin (e.g. the dev server's own SSR-triggered requests sharing the client IP).
  *
- * Only correct as a SINGLE in-process counter -- i.e. with `playwright.config.ts`'s `workers: 1`
- * for this project. Parallel workers are separate Node processes with no shared memory, so each
- * would maintain its own independent budget and could still collectively burst past the
- * server's real limit; a genuine cross-process limiter (a lockfile, a small local server) would
- * be substantially more machinery than a dev-only rate-limit budget warrants.
+ * PACING STATE IS FILE-BACKED, not in-memory. An in-process array was NOT enough even with
+ * `workers: 1`: Playwright tears down and respawns the worker process after every failed test,
+ * which wiped the array while the Gateway's fixed window (keyed per client IP, shared by every
+ * spec, every worker, and even back-to-back runs) kept counting -- so a spec running right
+ * after a failure saw an empty log and overran the budget (register.spec.ts's 429 on POST
+ * /api/auctions). Reservations are therefore recorded in a timestamp log in `e2e/.auth/`
+ * (gitignored) guarded by an exclusive-create lock file, making the budget shared across
+ * processes, workers and consecutive runs. Guarantee: at most `LIMIT` reservations in any
+ * rolling 60s span, which also bounds whichever fixed 60s window the server aligns. It is
+ * deterministic: no retry-on-429, only waiting until a slot is provably free. Callers must
+ * reserve one slot per mutating Gateway request the next UI action will fire.
  */
+import fs from "node:fs";
+import path from "node:path";
+import { AUTH_DIR } from "./storage-state";
+
 const WINDOW_MS = 60_000;
 /**
- * Was 8 through Phase 8; lowered to 6 with Phase 11's admin specs. Their three extra paced
- * auction creations (admin-auctions.spec.ts) run alphabetically FIRST, front-loading the
- * suite's mutation timeline enough that full-suite runs started clipping the server's fixed
- * window (two isolated 429s observed — one POST create, one PUT edit — both at paced call
- * sites, i.e. the old 2-request margin no longer absorbed the requests this process doesn't
- * pace, like the dev server's own SSR-triggered calls sharing the client IP). 6 restores a
- * 4-request margin; it only slows suites that issue >6 mutations inside one 60s span.
+ * Was 8 through Phase 8; lowered to 6 with Phase 11's admin specs, leaving a 4-request margin
+ * for requests this process doesn't pace (e.g. the app server's own calls sharing the client IP).
  */
 const LIMIT = 6;
-/** Past the server's own window boundary, so this pacer's retry never races the exact reset instant. */
+/** Past the server's own window boundary, so a retry never races the exact reset instant. */
 const RESET_BUFFER_MS = 500;
 
-let recentMutations: number[] = [];
+const LOG_PATH = path.join(AUTH_DIR, "mutation-throttle.json");
+const LOCK_PATH = path.join(AUTH_DIR, "mutation-throttle.lock");
+/** A lock older than this was left by a crashed process; critical sections last milliseconds. */
+const STALE_LOCK_MS = 5_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function withLock<T>(fn: () => T): Promise<T> {
+  fs.mkdirSync(AUTH_DIR, { recursive: true });
+  for (;;) {
+    try {
+      fs.closeSync(fs.openSync(LOCK_PATH, "wx"));
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        if (Date.now() - fs.statSync(LOCK_PATH).mtimeMs > STALE_LOCK_MS) fs.rmSync(LOCK_PATH, { force: true });
+      } catch {
+        // Lock vanished between checks -- just retry.
+      }
+      await sleep(25);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    fs.rmSync(LOCK_PATH, { force: true });
+  }
+}
+
+function readLog(now: number): number[] {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(LOG_PATH, "utf8"));
+    if (Array.isArray(parsed)) {
+      return parsed.filter((t): t is number => typeof t === "number" && now - t < WINDOW_MS && t <= now);
+    }
+  } catch {
+    // Missing/corrupt log -> empty budget history.
+  }
+  return [];
+}
 
 export async function throttleMutation(): Promise<void> {
-  const now = Date.now();
-  recentMutations = recentMutations.filter((timestamp) => now - timestamp < WINDOW_MS);
-
-  if (recentMutations.length >= LIMIT) {
-    const oldest = recentMutations[0];
-    const waitMs = WINDOW_MS - (now - oldest) + RESET_BUFFER_MS;
-    await new Promise((resolve) => setTimeout(resolve, waitMs));
-    await throttleMutation();
-    return;
+  for (;;) {
+    const waitMs = await withLock(() => {
+      const now = Date.now();
+      const recent = readLog(now);
+      if (recent.length < LIMIT) {
+        recent.push(now);
+        // Atomic replace: write a temp file, then rename over the log. A crash mid-write
+        // leaves the previous log intact instead of truncated JSON (which readLog would treat
+        // as an empty history, reopening the post-failure 429 burst this file exists to stop).
+        const tmpPath = `${LOG_PATH}.${process.pid}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(recent));
+        fs.renameSync(tmpPath, LOG_PATH);
+        return 0;
+      }
+      return WINDOW_MS - (now - recent[0]) + RESET_BUFFER_MS;
+    });
+    if (waitMs === 0) return;
+    // Sleep OUTSIDE the lock so other callers aren't blocked, then re-check from scratch.
+    await sleep(waitMs);
   }
-
-  recentMutations.push(now);
 }

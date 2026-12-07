@@ -10,8 +10,20 @@ import { EmptyState } from "@/components/EmptyState";
 import { useBidStore } from "@/components/BidStoreProvider";
 import { useLiveBids } from "@/hooks/useLiveBids";
 
+// Fixed locale AND fixed timeZone: this component is server-rendered, and without an explicit
+// `timeZone` Intl falls back to the runtime's zone -- the Next server's (UTC in the container)
+// vs. the visitor's browser -- so the SSR text and the hydrated text differed (React error #418).
+// UTC is shown explicitly so the label is unambiguous for every viewer.
 function formatBidTime(bidTime: string): string {
-  return new Date(bidTime).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  return new Date(bidTime).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  });
 }
 
 interface BidHistoryProps {

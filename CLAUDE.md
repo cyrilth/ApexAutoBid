@@ -23,7 +23,7 @@ ApexAutoBid is a real-time online car auction platform built with a microservice
 | Email (dev) | Mailpit (SMTP catcher container) |
 | Bot Protection | Cloudflare Turnstile (register page) + ASP.NET Core rate limiting (gateway + identity) |
 | Object Storage | MinIO (S3-compatible — auction images, user uploads via presigned PUT; any S3-compatible service in production) |
-| Image Processing | SixLabors.ImageSharp (thumbnail generation in Auction Service) |
+| Image Processing | SkiaSharp (thumbnail generation in Auction Service) |
 | API Gateway | YARP Reverse Proxy |
 | Messaging | RabbitMQ via MassTransit (Outbox pattern) |
 | Real-time | SignalR |

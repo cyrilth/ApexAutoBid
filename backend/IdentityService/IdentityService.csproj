@@ -54,7 +54,7 @@
          maintained, and MIT-licensed — no commercial-license gate to check against the
          MassTransit/ImageSharp pins memory. Latest stable (dotnet package search, confirmed
          2026-07-04); not pinned below latest — no gate on this line. -->
-    <PackageReference Include="MailKit" Version="4.17.0" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
   </ItemGroup>
 
 </Project>
