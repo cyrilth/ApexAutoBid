@@ -53,7 +53,7 @@ The application runs inside a **Docker Host** and consists of the following comp
 - MassTransit.EntityFrameworkCore (transactional outbox)
 - Grpc.AspNetCore (gRPC server called by the Bidding Service)
 - AWSSDK.S3 (presigned image-upload URLs against MinIO/any S3-compatible storage)
-- SixLabors.ImageSharp (thumbnail generation; free for this project under the Six Labors Split License — OSS/small-revenue tier)
+- SkiaSharp (thumbnail generation; MIT)
 - Microsoft.AspNetCore.OpenApi + Scalar.AspNetCore (API documentation)
 
 **API Endpoints:**
@@ -200,7 +200,7 @@ Constraints: object keys are server-generated GUIDs (no overwrites, no user-cont
 
 **Thumbnail Generation:**
 
-After uploading, the user can optionally generate a thumbnail **per image**: `POST api/auctions/thumbnail` takes an uploaded object key, and the Auction Service downloads the original from the bucket, resizes it with **SixLabors.ImageSharp** (max 400px wide, WebP output), uploads it as `thumbs/{key}.webp`, and returns the thumbnail URL. The client stores it on the matching `Images` entry as `ThumbnailUrl?` (nullable — images without one fall back to their `Url`). Listing/search results and social link previews use the **primary image's** thumbnail when present; the detail page shows the full-size gallery. Only object keys inside `auction-images` are accepted (no arbitrary URL fetching — prevents SSRF).
+After uploading, the user can optionally generate a thumbnail **per image**: `POST api/auctions/thumbnail` takes an uploaded object key, and the Auction Service downloads the original from the bucket, resizes it with **SkiaSharp** (max 400px wide, WebP output), uploads it as `thumbs/{key}.webp`, and returns the thumbnail URL. The client stores it on the matching `Images` entry as `ThumbnailUrl?` (nullable — images without one fall back to their `Url`). Listing/search results and social link previews use the **primary image's** thumbnail when present; the detail page shows the full-size gallery. Only object keys inside `auction-images` are accepted (no arbitrary URL fetching — prevents SSRF).
 
 **Emitted Event Payloads:**
 

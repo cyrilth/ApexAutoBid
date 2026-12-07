@@ -14,11 +14,10 @@
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
-    <!-- Pinned to the 3.1.x line: SixLabors.ImageSharp 4.0.0 introduced a build-time
-         commercial-license gate (fails the build without a SixLabors license key). The
-         3.1.x line remains under the free Six Labors Split License. Revisit if a license
-         is acquired or the project's licensing terms change. -->
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+    <!-- SkiaSharp (MIT, no license gate) for thumbnail generation. SixLabors.ImageSharp was
+         dropped: its advisories are only fixed in versions that are license-gated at build time. -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>

@@ -4,12 +4,7 @@ using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats;
-using SixLabors.ImageSharp.Formats.Jpeg;
-using SixLabors.ImageSharp.Formats.Png;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace AuctionService.Infrastructure.Storage;
 
@@ -31,13 +26,17 @@ public class MinioImageStorage(
     private const int ThumbnailMaxWidth = 400;
     private const string ThumbnailContentType = "image/webp";
 
-    // Restricts decoding to the same content types accepted at upload time (§3.1) — a
-    // Configuration built with only these modules registered means ImageSharp will never
-    // even attempt to sniff/decode any other format, on top of the try/catch below.
-    private static readonly Configuration SupportedFormatsConfiguration = new(
-        new JpegConfigurationModule(),
-        new PngConfigurationModule(),
-        new WebpConfigurationModule());
+    // Restricts decoding to the same content types accepted at upload time (§3.1) — the
+    // codec's sniffed format is checked against this set before any pixels are decoded.
+    private static readonly HashSet<SKEncodedImageFormat> SupportedFormats =
+    [
+        SKEncodedImageFormat.Jpeg,
+        SKEncodedImageFormat.Png,
+        SKEncodedImageFormat.Webp
+    ];
+
+    // Matches the previous ImageSharp default WebP encoder (lossy, quality 75).
+    private const int ThumbnailWebpQuality = 75;
 
     public PresignedUpload CreatePresignedUpload(string contentType, long sizeBytes)
     {
@@ -91,21 +90,53 @@ public class MinioImageStorage(
         try
         {
             await using var sourceStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            var decoderOptions = new DecoderOptions { Configuration = SupportedFormatsConfiguration };
-            using var image = await Image.LoadAsync(decoderOptions, sourceStream, cancellationToken);
+            await using var sourceBuffer = new MemoryStream();
+            await sourceStream.CopyToAsync(sourceBuffer, cancellationToken);
+            sourceBuffer.Position = 0;
 
-            image.Mutate(x => x.Resize(new ResizeOptions
+            using var codec = SKCodec.Create(sourceBuffer, out var codecResult);
+            if (codec is null || !SupportedFormats.Contains(codec.EncodedFormat))
             {
-                Mode = ResizeMode.Max,
-                Size = new Size(ThumbnailMaxWidth, 0)
-            }));
+                // Malformed or unsupported source object — reject gracefully rather than 500.
+                // The caller (AuctionImageAppService) maps a null return to ThumbnailOutcome.SourceNotFound.
+                logger.LogWarning(
+                    "Thumbnail source object {Key} could not be decoded as a supported image format (codec result {CodecResult}, format {EncodedFormat})",
+                    key, codecResult, codec?.EncodedFormat);
+                return null;
+            }
 
-            await image.SaveAsWebpAsync(thumbnailStream, cancellationToken);
+            using var source = SKBitmap.Decode(codec);
+            if (source is null || source.Width <= 0 || source.Height <= 0)
+            {
+                logger.LogWarning("Thumbnail source object {Key} could not be decoded as a supported image format", key);
+                return null;
+            }
+
+            // Fit to ThumbnailMaxWidth with proportional height (same as ImageSharp ResizeMode.Max
+            // with a 0 height, which also scales smaller images up to the target width).
+            var height = Math.Max(1, (int)Math.Round(source.Height * (double)ThumbnailMaxWidth / source.Width));
+            var targetInfo = source.Info.WithSize(ThumbnailMaxWidth, height);
+            using var resized = source.Resize(targetInfo,
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            if (resized is null)
+            {
+                logger.LogWarning("Thumbnail source object {Key} could not be resized", key);
+                return null;
+            }
+
+            var options = new SKWebpEncoderOptions(SKWebpEncoderCompression.Lossy, ThumbnailWebpQuality);
+            using var pixmap = resized.PeekPixels();
+            using var encoded = pixmap.Encode(options);
+            if (encoded is null)
+            {
+                logger.LogWarning("Thumbnail for source object {Key} could not be encoded as WebP", key);
+                return null;
+            }
+
+            encoded.SaveTo(thumbnailStream);
         }
-        catch (Exception ex) when (ex is UnknownImageFormatException or InvalidImageContentException)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
         {
-            // Malformed or unsupported source object — reject gracefully rather than 500.
-            // The caller (AuctionImageAppService) maps a null return to ThumbnailOutcome.SourceNotFound.
             logger.LogWarning(ex,
                 "Thumbnail source object {Key} could not be decoded as a supported image format", key);
             return null;

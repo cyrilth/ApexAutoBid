@@ -5,6 +5,7 @@ using AuctionService.Infrastructure.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using SkiaSharp;
 using Xunit;
 
 namespace AuctionService.UnitTests;
@@ -17,9 +18,9 @@ namespace AuctionService.UnitTests;
 /// </summary>
 public class MinioImageStorageTests
 {
-    private static MinioImageStorage BuildSut(IAmazonS3 s3) => new(
+    private static MinioImageStorage BuildSut(IAmazonS3 s3, HttpClient? http = null) => new(
         s3,
-        new HttpClient(),
+        http ?? new HttpClient(),
         Options.Create(new ImagesOptions
         {
             PublicBaseUrl = "http://localhost:9000",
@@ -67,5 +68,100 @@ public class MinioImageStorageTests
 
         Assert.NotNull(captured);
         Assert.Equal(Amazon.S3.Protocol.HTTP, captured!.Protocol);
+    }
+
+    // ── CreateThumbnailAsync ─────────────────────────────────────────────────
+
+    private sealed class StubHandler(byte[] body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new ByteArrayContent(body)
+            });
+    }
+
+    private static byte[] EncodeBitmap(int width, int height, SKEncodedImageFormat format)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        bitmap.Erase(SKColors.Red);
+        using var image = SKImage.FromBitmap(bitmap);
+        return image.Encode(format, 90).ToArray();
+    }
+
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenSourceIsPng_UploadsWebpThumbnailOf400pxWidth()
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        byte[]? uploaded = null;
+        s3.PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                var req = callInfo.Arg<PutObjectRequest>();
+                using var ms = new MemoryStream();
+                req.InputStream.CopyTo(ms);
+                uploaded = ms.ToArray();
+                Assert.Equal("image/webp", req.ContentType);
+                return Task.FromResult(new PutObjectResponse());
+            });
+        var http = new HttpClient(new StubHandler(EncodeBitmap(800, 600, SKEncodedImageFormat.Png)));
+        var sut = BuildSut(s3, http);
+        var key = Guid.NewGuid().ToString();
+
+        var url = await sut.CreateThumbnailAsync(key, TestContext.Current.CancellationToken);
+
+        Assert.Equal($"http://localhost:9000/auction-images/thumbs/{key}.webp", url);
+        Assert.NotNull(uploaded);
+        using var codec = SKCodec.Create(new MemoryStream(uploaded!));
+        Assert.Equal(SKEncodedImageFormat.Webp, codec.EncodedFormat);
+        Assert.Equal(400, codec.Info.Width);
+        Assert.Equal(300, codec.Info.Height);
+    }
+
+    [Theory]
+    [InlineData(SKEncodedImageFormat.Gif)]
+    [InlineData(SKEncodedImageFormat.Bmp)]
+    public async Task CreateThumbnailAsync_WhenSourceFormatIsUnsupported_ReturnsNullWithoutUpload(
+        SKEncodedImageFormat format)
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        var bytes = format == SKEncodedImageFormat.Bmp ? EncodeBmp(50, 50) : MinimalGif;
+        var sut = BuildSut(s3, new HttpClient(new StubHandler(bytes)));
+
+        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+
+        Assert.Null(url);
+        await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateThumbnailAsync_WhenSourceIsGarbage_ReturnsNull()
+    {
+        var s3 = Substitute.For<IAmazonS3>();
+        var sut = BuildSut(s3, new HttpClient(new StubHandler([1, 2, 3, 4, 5])));
+
+        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+
+        Assert.Null(url);
+    }
+
+    // SkiaSharp cannot encode GIF: a valid 1x1 GIF89a.
+    private static readonly byte[] MinimalGif = Convert.FromBase64String(
+        "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+
+    // SkiaSharp cannot encode BMP, so build a minimal 24-bit uncompressed BMP by hand.
+    private static byte[] EncodeBmp(int width, int height)
+    {
+        var rowSize = (width * 3 + 3) / 4 * 4;
+        var dataSize = rowSize * height;
+        using var ms = new MemoryStream();
+        using var w = new BinaryWriter(ms);
+        w.Write((byte)'B'); w.Write((byte)'M');
+        w.Write(54 + dataSize); w.Write(0); w.Write(54);
+        w.Write(40); w.Write(width); w.Write(height);
+        w.Write((short)1); w.Write((short)24); w.Write(0); w.Write(dataSize);
+        w.Write(2835); w.Write(2835); w.Write(0); w.Write(0);
+        w.Write(new byte[dataSize]);
+        return ms.ToArray();
     }
 }
