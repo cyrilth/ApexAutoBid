@@ -21,6 +21,41 @@ function decodeNextImageUrl(src: string): string {
 }
 
 /**
+ * Pixel width from a WebP's VP8 (lossy), VP8L (lossless) or VP8X (extended) chunk. Walks the
+ * RIFF chunk list (so leading ICCP/EXIF/XMP chunks are skipped) and bounds-checks every read,
+ * failing with a descriptive error instead of a bare RangeError on short/malformed bodies.
+ */
+function webpWidth(b: Buffer): number {
+  const need = (end: number, what: string) => {
+    if (end > b.length) throw new Error(`WebP truncated: ${what} needs ${end} bytes, got ${b.length}`);
+  };
+  need(12, "RIFF header");
+  if (b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WEBP") {
+    throw new Error("Not a RIFF/WEBP file");
+  }
+  let offset = 12;
+  while (offset + 8 <= b.length) {
+    const fourcc = b.toString("ascii", offset, offset + 4);
+    const size = b.readUInt32LE(offset + 4);
+    const data = offset + 8;
+    if (fourcc === "VP8 ") {
+      need(data + 10, "VP8 frame header");
+      return b.readUInt16LE(data + 6) & 0x3fff;
+    }
+    if (fourcc === "VP8L") {
+      need(data + 5, "VP8L header");
+      return (b.readUInt32LE(data + 1) & 0x3fff) + 1;
+    }
+    if (fourcc === "VP8X") {
+      need(data + 10, "VP8X header");
+      return b.readUIntLE(data + 4, 3) + 1;
+    }
+    offset = data + size + (size & 1); // chunks are padded to even length
+  }
+  throw new Error("No VP8/VP8L/VP8X chunk found in WebP");
+}
+
+/**
  * Phase 7 Task 15.17 -- Image upload, against the LIVE stack: create an auction with multiple
  * REAL file uploads (`setInputFiles` with in-memory buffers -- `./fixtures/images.ts` generates
  * two small, distinct JPEG/PNG images with `sharp`, never touching disk) through
@@ -138,5 +173,84 @@ test.describe("image upload", () => {
 
     // The active thumbnail (the one currently shown in the main frame) is the first/primary one.
     await expect(thumbButtons.nth(0)).toHaveAttribute("aria-current", "true");
+  });
+
+  test("thumbnail -- generating one for an uploaded image stores a WebP (<=400px wide) in storage", async ({
+    page,
+  }) => {
+    const red = await createTestJpeg("e2e-thumb.jpg", [20, 160, 60]);
+
+    await page.goto("/auctions/create");
+    // The file input's onChange only exists after hydration; a change event fired earlier is lost.
+    await page.waitForLoadState("networkidle");
+    await throttleMutation(); // upload-url
+    await page.locator("#auction-images").setInputFiles([{ name: red.name, mimeType: red.mimeType, buffer: red.buffer }]);
+
+    const row = page.locator("ul li").filter({ has: page.getByRole("button", { name: "Remove image" }) });
+    await expect(row).toHaveCount(1);
+    const generate = row.getByRole("button", { name: "Generate thumbnail" });
+    await expect(generate).toBeVisible({ timeout: 15_000 });
+
+    await throttleMutation(); // POST /api/auctions/thumbnail
+    await generate.click();
+
+    // Success state: the button flips to "Regenerate thumbnail" and no error is shown.
+    await expect(row.getByRole("button", { name: "Regenerate thumbnail" })).toBeVisible({ timeout: 20_000 });
+    await expect(row.getByText("Thumbnail failed", { exact: false })).toHaveCount(0);
+
+    // The row's image now renders the thumbnail URL (next/image-wrapped).
+    const img = row.locator('img[alt^="Gallery image"]');
+    await expect(img).toHaveAttribute("src", /thumbs(%2F|\/)[0-9a-f-]{36}\.webp/);
+    const thumbUrl = decodeNextImageUrl((await img.getAttribute("src"))!);
+    const parsed = new URL(thumbUrl);
+    expect(parsed.pathname).toContain("/thumbs/");
+    expect(parsed.pathname.endsWith(".webp")).toBe(true);
+
+    // Fetch from the browser: the storage dev domain only resolves via Chromium's resolver rules.
+    const fetched = await page.evaluate(async (url) => {
+      const res = await fetch(url);
+      return {
+        status: res.status,
+        contentType: res.headers.get("content-type"),
+        bytes: Array.from(new Uint8Array(await res.arrayBuffer())),
+      };
+    }, thumbUrl);
+    expect(fetched.status).toBe(200);
+    expect(fetched.contentType).toContain("image/webp");
+    const bytes = Buffer.from(fetched.bytes);
+    expect(bytes.subarray(0, 4).toString("ascii")).toBe("RIFF");
+    expect(bytes.subarray(8, 12).toString("ascii")).toBe("WEBP");
+    const width = webpWidth(bytes);
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(400);
+    // Source is 32px wide: thumbnails never upscale.
+    expect(width).toBeLessThanOrEqual(32);
+  });
+
+  test("thumbnail -- an object that is not a real image yields the 422 'unsupported image' error", async ({
+    page,
+  }) => {
+    await page.goto("/auctions/create");
+    // The file input's onChange only exists after hydration; a change event fired earlier is lost.
+    await page.waitForLoadState("networkidle");
+    await throttleMutation(); // upload-url
+    await page.locator("#auction-images").setInputFiles([
+      { name: "bad.png", mimeType: "image/png", buffer: Buffer.from("this is definitely not a PNG file") },
+    ]);
+
+    const row = page.locator("ul li").filter({ has: page.getByRole("button", { name: "Remove image" }) });
+    const generate = row.getByRole("button", { name: "Generate thumbnail" });
+    await expect(generate).toBeVisible({ timeout: 15_000 });
+    await expect(row).toHaveCount(1);
+
+    await throttleMutation(); // POST /api/auctions/thumbnail
+    await generate.click();
+
+    await expect(row.getByText("The uploaded object is not a supported image", { exact: false })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(row.getByText("Thumbnail failed:", { exact: false })).toBeVisible();
+    // Still offers the original (non-regenerate) action; no thumbnail was recorded.
+    await expect(generate).toBeEnabled();
   });
 });
