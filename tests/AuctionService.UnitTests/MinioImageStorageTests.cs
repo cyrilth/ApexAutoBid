@@ -114,10 +114,10 @@ public class MinioImageStorageTests
         var sut = BuildSut(s3, http);
         var key = Guid.NewGuid().ToString();
 
-        var url = await sut.CreateThumbnailAsync(key, TestContext.Current.CancellationToken);
+        var result = await sut.CreateThumbnailAsync(key, TestContext.Current.CancellationToken);
 
-        Assert.Equal(ThumbnailStatus.Created, url.Status);
-        Assert.Equal($"http://localhost:9000/auction-images/thumbs/{key}.webp", url.Url);
+        Assert.Equal(ThumbnailStatus.Created, result.Status);
+        Assert.Equal($"http://localhost:9000/auction-images/thumbs/{key}.webp", result.Url);
         Assert.NotNull(uploaded);
         using var codec = SKCodec.Create(new MemoryStream(uploaded!));
         Assert.Equal(SKEncodedImageFormat.Webp, codec.EncodedFormat);
@@ -169,10 +169,10 @@ public class MinioImageStorageTests
         var bytes = format == SKEncodedImageFormat.Bmp ? EncodeBmp(50, 50) : MinimalGif;
         var sut = BuildSut(s3, new HttpClient(new StubHandler(bytes)));
 
-        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+        var result = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
-        Assert.Null(url.Url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, result.Status);
+        Assert.Null(result.Url);
         await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
     }
 
@@ -182,10 +182,10 @@ public class MinioImageStorageTests
         var s3 = Substitute.For<IAmazonS3>();
         var sut = BuildSut(s3, new HttpClient(new StubHandler([1, 2, 3, 4, 5])));
 
-        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+        var result = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
-        Assert.Null(url.Url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, result.Status);
+        Assert.Null(result.Url);
     }
 
     [Theory]
@@ -208,10 +208,10 @@ public class MinioImageStorageTests
         var s3 = Substitute.For<IAmazonS3>();
         var sut = BuildSut(s3, new HttpClient(new StubHandler(bytes)));
 
-        var url = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
+        var result = await sut.CreateThumbnailAsync(Guid.NewGuid().ToString(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(ThumbnailStatus.InvalidImage, url.Status);
-        Assert.Null(url.Url);
+        Assert.Equal(ThumbnailStatus.InvalidImage, result.Status);
+        Assert.Null(result.Url);
         await s3.DidNotReceive().PutObjectAsync(Arg.Any<PutObjectRequest>(), Arg.Any<CancellationToken>());
     }
 
