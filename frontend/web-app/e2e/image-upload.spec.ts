@@ -20,13 +20,39 @@ function decodeNextImageUrl(src: string): string {
   return inner;
 }
 
-/** Pixel width from a WebP's VP8 (lossy), VP8L (lossless) or VP8X (extended) header. */
+/**
+ * Pixel width from a WebP's VP8 (lossy), VP8L (lossless) or VP8X (extended) chunk. Walks the
+ * RIFF chunk list (so leading ICCP/EXIF/XMP chunks are skipped) and bounds-checks every read,
+ * failing with a descriptive error instead of a bare RangeError on short/malformed bodies.
+ */
 function webpWidth(b: Buffer): number {
-  const fourcc = b.subarray(12, 16).toString("ascii");
-  if (fourcc === "VP8 ") return b.readUInt16LE(26) & 0x3fff;
-  if (fourcc === "VP8L") return (b.readUInt32LE(21) & 0x3fff) + 1;
-  if (fourcc === "VP8X") return b.readUIntLE(24, 3) + 1;
-  throw new Error(`Unknown WebP chunk "${fourcc}"`);
+  const need = (end: number, what: string) => {
+    if (end > b.length) throw new Error(`WebP truncated: ${what} needs ${end} bytes, got ${b.length}`);
+  };
+  need(12, "RIFF header");
+  if (b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WEBP") {
+    throw new Error("Not a RIFF/WEBP file");
+  }
+  let offset = 12;
+  while (offset + 8 <= b.length) {
+    const fourcc = b.toString("ascii", offset, offset + 4);
+    const size = b.readUInt32LE(offset + 4);
+    const data = offset + 8;
+    if (fourcc === "VP8 ") {
+      need(data + 10, "VP8 frame header");
+      return b.readUInt16LE(data + 6) & 0x3fff;
+    }
+    if (fourcc === "VP8L") {
+      need(data + 5, "VP8L header");
+      return (b.readUInt32LE(data + 1) & 0x3fff) + 1;
+    }
+    if (fourcc === "VP8X") {
+      need(data + 10, "VP8X header");
+      return b.readUIntLE(data + 4, 3) + 1;
+    }
+    offset = data + size + (size & 1); // chunks are padded to even length
+  }
+  throw new Error("No VP8/VP8L/VP8X chunk found in WebP");
 }
 
 /**
@@ -215,6 +241,7 @@ test.describe("image upload", () => {
     const row = page.locator("ul li").filter({ has: page.getByRole("button", { name: "Remove image" }) });
     const generate = row.getByRole("button", { name: "Generate thumbnail" });
     await expect(generate).toBeVisible({ timeout: 15_000 });
+    await expect(row).toHaveCount(1);
 
     await throttleMutation(); // POST /api/auctions/thumbnail
     await generate.click();
