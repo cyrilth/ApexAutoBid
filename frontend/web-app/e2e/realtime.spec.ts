@@ -37,6 +37,9 @@ test.describe("real-time bid updates", () => {
     const viewerPage = await viewerContext.newPage();
     await viewerPage.goto(`/auctions/${auctionId}`);
     await expect(viewerPage.getByText("No bids yet -- be the first to bid.")).toBeVisible();
+    // The headline "Current bid" figure (CurrentBidAmount), i.e. the value under its label.
+    const currentBid = viewerPage.getByText("Current bid", { exact: true }).locator("xpath=following-sibling::p");
+    await expect(currentBid).toHaveText("No bids yet");
     // Anonymous visitors don't get a bid form at all (BidPanel's `!isSignedIn` branch) --
     // confirms this context really is unauthenticated, not merely un-navigated.
     await expect(viewerPage.getByText("Sign in to place a bid on this auction.")).toBeVisible();
@@ -57,6 +60,8 @@ test.describe("real-time bid updates", () => {
     const bidRows = viewerPage.locator("ul li").and(visible).filter({ hasText: bidAmountPattern(777) });
     await expect(bidRows).toHaveCount(1, { timeout: 15_000 });
     await expect(bidRows.first()).toContainText("tom");
+    // The headline price follows the live bid too, not just the history list.
+    await expect(currentBid).toHaveText("$777");
     // The empty-state copy is gone now that a real bid arrived live.
     await expect(viewerPage.getByText("No bids yet -- be the first to bid.")).toHaveCount(0);
 

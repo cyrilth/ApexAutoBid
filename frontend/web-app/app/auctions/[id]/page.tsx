@@ -9,6 +9,7 @@ import { AuctionStatusBadge } from "@/components/AuctionStatusBadge";
 import { BidHistory } from "@/components/BidHistory";
 import { BidPanel } from "@/components/BidPanel";
 import { BidStoreProvider } from "@/components/BidStoreProvider";
+import { CurrentBidAmount } from "@/components/CurrentBidAmount";
 import { DeleteAuctionButton } from "@/components/DeleteAuctionButton";
 import { DetailedSpecs } from "@/components/DetailedSpecs";
 import { LiveBanners } from "@/components/LiveBanners";
@@ -93,7 +94,6 @@ export default async function AuctionDetailPage({ params }: AuctionDetailPagePro
 
   const isSold = auction.status === "Finished";
   const isLive = auction.status === "Live";
-  const highBid = isSold ? auction.soldAmount : auction.currentHighBid;
   const bidLabel = isSold ? "Sold for" : "Current bid";
 
   // Edit link (Task 6) / Delete button (Task 7) -- shown only to the
@@ -182,7 +182,11 @@ export default async function AuctionDetailPage({ params }: AuctionDetailPagePro
               <div>
                 <p className="text-sm text-slate-500">{bidLabel}</p>
                 <p className="text-3xl font-bold text-slate-900">
-                  {highBid != null ? formatCurrency(highBid) : "No bids yet"}
+                  {isSold && auction.soldAmount != null ? (
+                    formatCurrency(auction.soldAmount)
+                  ) : (
+                    <CurrentBidAmount initialHighBid={auction.currentHighBid ?? null} />
+                  )}
                 </p>
               </div>
 
