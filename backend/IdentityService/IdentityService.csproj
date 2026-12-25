@@ -10,28 +10,30 @@
     <PackageReference Include="Duende.IdentityServer.AspNetIdentity" Version="8.0.2" />
     <!-- Phase 11 Task 2 — the admin API's JWT bearer authentication (Controllers/
          AdminUsersController.cs). This service's own tokens are validated against itself
-         (Authority = IdentityServiceUrl, its own base URL). Version pinned to 10.0.9 to match
+         (Authority = IdentityServiceUrl, its own base URL). Version pinned to 10.0.16 to match
          every other JwtBearer consumer in the platform (AuctionService.API, etc.). -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Security pin — same GHSA-jhxf-6qff-p2jg rationale as AuctionService.API.csproj's
+         identical override; kept in lockstep with it. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- Phase 11 Task 2.8 — OpenAPI + Scalar for the admin API, same versions as
          AuctionService.API/BiddingService.API. -->
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
-    <!-- Security pin — see AuctionService.API.csproj's identical comment: Microsoft.AspNetCore.
-         OpenApi 10.0.9 pulls Microsoft.OpenApi 2.0.0 transitively, which has a high-severity
-         advisory (GHSA-v5pm-xwqc-g5wc). Overridden with the latest patched 2.x. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.9.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- Security pin — same GHSA-v5pm-xwqc-g5wc rationale as AuctionService.API.csproj's
+         identical override; kept in lockstep with it. -->
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.7" />
     <!-- Phase 3 Task 18 — GET /health/ready's PostgreSQL check (Requirements.md §13.4: Identity's
          only readiness dependency — no RabbitMQ/MongoDB here). Same version pin as
          AuctionService.API.csproj's identical package, for consistency across services. -->
     <PackageReference Include="AspNetCore.HealthChecks.NpgSql" Version="9.0.0" />
-    <!-- Microsoft.* packages aligned to 10.0.9 to match the pin already used across
+    <!-- Microsoft.* packages aligned to 10.0.16 to match the pin already used across
          AuctionService.API / SearchService.API (see their .csproj comments). -->
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.9" />
-    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.9" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.9" />
-    <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.9" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.9">
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>

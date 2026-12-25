@@ -7,12 +7,12 @@
     <PackageReference Include="AWSSDK.S3" Version="4.0.100.1" />
     <!-- 8.x line — see the MassTransit license note in AuctionService.Application.csproj. -->
     <PackageReference Include="MassTransit.EntityFrameworkCore" Version="8.5.10" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.9">
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.9" />
-    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.9" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.16" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.2" />
     <!-- SkiaSharp (MIT, no license gate) for thumbnail generation. SixLabors.ImageSharp was
          dropped: its advisories are only fixed in versions that are license-gated at build time. -->
