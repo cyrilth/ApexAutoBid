@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AuctionForm } from "@/components/AuctionForm";
+import { VerifiedAlreadyLink } from "@/components/VerifiedAlreadyLink";
 import { getAuctionById } from "@/lib/auction-service";
 import { hasAdminRole } from "@/lib/roles";
 
@@ -72,7 +73,8 @@ export default async function EditAuctionPage({ params }: EditAuctionPageProps) 
       {session!.user.isEmailVerified === false && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-sm font-medium text-amber-800">
-            Verify your email address before saving changes -- check your inbox for the confirmation link.
+            Verify your email address before saving changes -- check your inbox for the confirmation link.{" "}
+            <VerifiedAlreadyLink returnTo={`/auctions/${auction.id}/edit`} />
           </p>
         </div>
       )}

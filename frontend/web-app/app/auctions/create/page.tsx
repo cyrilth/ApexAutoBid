@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { AuctionForm } from "@/components/AuctionForm";
+import { VerifiedAlreadyLink } from "@/components/VerifiedAlreadyLink";
 import { getDurationLimits } from "@/lib/auction-service";
 import { hasAdminRole } from "@/lib/roles";
 import type { DurationLimits } from "@/types/admin";
@@ -62,7 +63,7 @@ export default async function CreateAuctionPage() {
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
           <p className="text-sm font-medium text-amber-800">
             Verify your email address before creating an auction -- check your inbox for the confirmation
-            link.
+            link. <VerifiedAlreadyLink returnTo="/auctions/create" />
           </p>
         </div>
       )}

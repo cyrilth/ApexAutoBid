@@ -3,6 +3,7 @@
 import { useForm } from "react-hook-form";
 import { Button, Label, TextInput } from "flowbite-react";
 import { useBidStore } from "@/components/BidStoreProvider";
+import { VerifiedAlreadyLink } from "@/components/VerifiedAlreadyLink";
 import { useCurrentHighBid } from "@/hooks/useCurrentHighBid";
 import { placeBid } from "@/lib/bid-actions";
 import { signInReturningTo } from "@/lib/auth-actions";
@@ -126,7 +127,8 @@ export function BidPanel({ auctionId, isLive, initialHighBid, isSignedIn, isSell
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
       {isEmailVerified === false && (
         <p className="text-sm text-amber-700">
-          Verify your email address to place a bid -- check your inbox for the confirmation link.
+          Verify your email address to place a bid -- check your inbox for the confirmation link.{" "}
+          <VerifiedAlreadyLink returnTo={`/auctions/${auctionId}`} />
         </p>
       )}
 
