@@ -15,15 +15,15 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <!-- Not part of the shared ASP.NET Core framework (unlike Mvc.Testing) — SignalR's client is
          a genuine NuGet-only library, so it needs its own explicit version pin. Pinned to the
-         same 10.0.9 line as every other Microsoft.AspNetCore.* package in this repo. Used here to
+         same 10.0.16 line as every other Microsoft.AspNetCore.* package in this repo. Used here to
          drive a real HubConnection against the WebApplicationFactory's in-memory TestServer
          (see CustomWebAppFactory/SignalRTestHelpers). -->
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
-    <PackageReference Include="Testcontainers.RabbitMq" Version="4.12.0" />
+    <PackageReference Include="Testcontainers.RabbitMq" Version="4.14.0" />
     <PackageReference Include="xunit.v3" Version="3.2.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
       <PrivateAssets>all</PrivateAssets>
