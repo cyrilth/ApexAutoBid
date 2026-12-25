@@ -20,8 +20,18 @@ namespace IdentityService.Pages.Account;
 /// </summary>
 [SecurityHeaders]
 [AllowAnonymous]
-public class ConfirmEmailModel(UserManager<ApplicationUser> userManager, ILogger<ConfirmEmailModel> logger) : PageModel
+public class ConfirmEmailModel(
+    UserManager<ApplicationUser> userManager,
+    IConfiguration configuration,
+    ILogger<ConfirmEmailModel> logger) : PageModel
 {
+    /// <summary>
+    /// The web app's sign-in route rather than its home page: an existing web session still holds
+    /// a token issued before confirmation (email_verified=false), and passing back through sign-in
+    /// replaces it — silently, while this browser's IdentityServer session is alive.
+    /// </summary>
+    public string ContinueUrl { get; } = $"{Config.GetWebAppBaseUrl(configuration)}/auth/signin?callbackUrl=%2F";
+
     public bool Succeeded { get; private set; }
 
     public string? ErrorMessage { get; private set; }

@@ -9,14 +9,9 @@ import { throttleMutation } from "./fixtures/mutation-throttle";
  * successfully.
  *
  * Registration auto-signs the new user in (Register/Index.cshtml.cs's OnPostAsync) with
- * `email_verified: false` baked into that first access token. Duende's "webapp" client does NOT
- * set `UpdateAccessTokenClaimsOnRefresh` (Config.cs), so a plain token refresh reuses the
- * claims captured at the ORIGINAL sign-in -- `email_verified` would stay `false` forever without
- * a fresh Authorization Code round-trip. This spec signs out and back in after confirming, which
- * re-runs ProfileService.GetProfileDataAsync (reads `EmailConfirmed` live) and issues a new
- * token with `email_verified: true` -- confirmed necessary and correct by running this spec
- * without that step first (the create-auction submission below 403s with the "EmailVerified"
- * policy's bare Forbid() otherwise).
+ * `email_verified: false` baked into that first access token. The confirmation page's "Continue"
+ * link goes back through the web app's sign-in route, which silently issues a fresh token with
+ * `email_verified: true` -- no sign-out or second login required.
  */
 test.describe("email verification", () => {
   test("15.16 -- register, confirm via the real email, then create an auction", async ({ page }) => {
@@ -65,21 +60,9 @@ test.describe("email verification", () => {
     await page.goto(confirmationLink);
     await expect(page.getByText("Your email address has been confirmed.")).toBeVisible();
 
-    // ── Re-authenticate so the fresh token actually carries email_verified=true ──────────────
-    await page.goto("/session");
-    await page.getByRole("button", { name: "Sign out" }).click();
-    await page.waitForURL(/Account\/Logout\/LoggedOut/);
-    await page.getByRole("link", { name: "here" }).click();
+    // ── Continue back to the app: renews the session without a login prompt ──────────────────
+    await page.getByRole("link", { name: "Continue to ApexAutoBid" }).click();
     await page.waitForURL(`${baseURL}/`);
-
-    await page.goto("/session");
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(/\/Account\/Login/);
-    await page.getByLabel("Username", { exact: true }).fill(user.username);
-    await page.getByLabel("Password", { exact: true }).fill(user.password);
-    await page.getByRole("button", { name: "Login", exact: true }).click();
-    await page.waitForURL(`${baseURL}/session`);
-    await expect(page.getByText(`Signed in as ${user.username}`)).toBeVisible();
 
     // ── Create an auction successfully ───────────────────────────────────
     await page.goto("/auctions/create");

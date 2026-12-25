@@ -18,6 +18,7 @@ import {
 } from "flowbite-react";
 import Link from "next/link";
 import { AuctionStatusBadge } from "@/components/AuctionStatusBadge";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { cancelAuction, endAuctionNow } from "@/lib/admin-auctions-actions";
 import { formatCurrency } from "@/lib/format";
 import { toastActionError, toastSuccess } from "@/lib/toast";
@@ -157,7 +158,7 @@ export function AdminAuctionsTable({
                       {auction.currentHighBid != null ? formatCurrency(auction.currentHighBid) : "--"}
                     </TableCell>
                     <TableCell className="whitespace-nowrap text-sm text-slate-600">
-                      {new Date(auction.auctionEnd).toLocaleString()}
+                      <LocalDateTime value={auction.auctionEnd} />
                     </TableCell>
                     <TableCell>
                       <div className="flex gap-2">

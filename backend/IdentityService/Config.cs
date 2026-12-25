@@ -64,6 +64,10 @@ public static class Config
             }
         };
 
+    /// <summary>Base URL of the Next.js web app (scheme + host, no trailing slash).</summary>
+    public static string GetWebAppBaseUrl(IConfiguration configuration) =>
+        (configuration["Clients:WebApp:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+
     /// <summary>
     /// Phase 8: the client URLs below stopped being compile-time constants the moment the
     /// platform got a second deployment shape (docker-compose behind Nginx, where the web app
@@ -80,8 +84,7 @@ public static class Config
         // webapp-client URLs are all derived from it because next-auth fixes their paths:
         // basePath + /callback/ + provider id for the callback, and the app root for
         // post-logout — see frontend/web-app/auth.ts.
-        var webAppBaseUrl =
-            (configuration["Clients:WebApp:BaseUrl"] ?? "http://localhost:3000").TrimEnd('/');
+        var webAppBaseUrl = GetWebAppBaseUrl(configuration);
 
         // The webapp client's secret. The committed default is the dev-only value
         // (Requirements.md §6 — not an external-provider credential); production overrides via
@@ -148,6 +151,10 @@ public static class Config
                 // how long a leaked handle stays usable and makes reuse-after-rotation
                 // detectable as a compromise signal.
                 RefreshTokenUsage = TokenUsage.OneTimeOnly,
+                // Re-run ProfileService on refresh. Duende's default replays the claims captured
+                // at sign-in, so a user who confirms their email mid-session would keep
+                // email_verified=false (and a stale role) until they signed in again.
+                UpdateAccessTokenClaimsOnRefresh = true,
                 AllowedScopes =
                 {
                     "openid",

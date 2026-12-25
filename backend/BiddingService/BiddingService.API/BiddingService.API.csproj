@@ -8,13 +8,16 @@
          family and major version (9.0.0) as AuctionService.API's AspNetCore.HealthChecks.NpgSql
          / SearchService.API's AspNetCore.HealthChecks.MongoDb pins, kept in lockstep. -->
     <PackageReference Include="AspNetCore.HealthChecks.MongoDb" Version="9.0.0" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <!-- Security pin — same GHSA-jhxf-6qff-p2jg rationale as AuctionService.API.csproj's
+         identical override; kept in lockstep with it. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <!-- 8.x line — see the MassTransit license note in BiddingService.Application.csproj. -->
     <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.10" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <!-- Security pin — same GHSA-v5pm-xwqc-g5wc rationale as AuctionService.API.csproj's
          identical override; kept in lockstep with it. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.9.0" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.7" />
   </ItemGroup>
 

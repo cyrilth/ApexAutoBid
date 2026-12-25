@@ -7,6 +7,7 @@ import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { Button, HelperText, Label, TextInput } from "flowbite-react";
 import { AuctionImageManager, imagesToPayload, type ManagedImage } from "@/components/AuctionImageManager";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { createAuction, updateAuction } from "@/lib/auction-actions";
 import { toastActionError } from "@/lib/toast";
 import { parseTimeSpanMs } from "@/lib/timespan";
@@ -311,7 +312,14 @@ export function AuctionForm({ mode, auction, isAdmin = false, durationLimits }: 
           {errors.auctionEnd && <p className="mt-1 text-sm text-red-600">{errors.auctionEnd.message}</p>}
           {!isAdmin && durationLimits && (
             <HelperText>
-              Must be between {minEndDate.toLocaleString()} and {maxEndDate?.toLocaleString()}.
+              Must be between <LocalDateTime value={minEndDate} />
+              {maxEndDate && (
+                <>
+                  {" "}
+                  and <LocalDateTime value={maxEndDate} />
+                </>
+              )}
+              .
             </HelperText>
           )}
         </div>
@@ -320,8 +328,8 @@ export function AuctionForm({ mode, auction, isAdmin = false, durationLimits }: 
           <div>
             <Label>Auction end</Label>
             <p className="text-sm text-slate-600">
-              {new Date(auction.auctionEnd).toLocaleString()} -- only an admin can change the end time once an
-              auction is live.
+              <LocalDateTime value={auction.auctionEnd} /> -- only an admin can change the end time once an auction
+              is live.
             </p>
           </div>
         )

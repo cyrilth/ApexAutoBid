@@ -17,6 +17,7 @@ import {
 } from "flowbite-react";
 import { BannerFormModal } from "@/components/admin/BannerFormModal";
 import { EmptyState } from "@/components/EmptyState";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { deleteBanner } from "@/lib/admin-banners-actions";
 import { toastActionError, toastSuccess } from "@/lib/toast";
 import type { Banner } from "@/types/admin";
@@ -85,8 +86,7 @@ export function BannersTable({ banners }: { banners: Banner[] }) {
                     )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm text-slate-600">
-                    {new Date(banner.activeFrom).toLocaleString()} &ndash;{" "}
-                    {new Date(banner.activeUntil).toLocaleString()}
+                    <LocalDateTime value={banner.activeFrom} /> &ndash; <LocalDateTime value={banner.activeUntil} />
                   </TableCell>
                   <TableCell>
                     <Badge color={isCurrentlyActive(banner) ? "sold" : "slate"}>

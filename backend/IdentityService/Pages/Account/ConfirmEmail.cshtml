@@ -11,11 +11,11 @@
         <div class="alert alert-success">
             Your email address has been confirmed. You can now use all ApexAutoBid features.
         </div>
+        <p><a class="btn btn-primary" href="@Model.ContinueUrl">Continue to ApexAutoBid</a></p>
     }
     else
     {
         <div class="alert alert-danger">@Model.ErrorMessage</div>
+        <p><a asp-page="/Account/Login/Index">Return to login</a></p>
     }
-
-    <p><a asp-page="/Account/Login/Index">Return to login</a></p>
 </div>

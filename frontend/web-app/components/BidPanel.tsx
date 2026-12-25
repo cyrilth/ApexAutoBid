@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { Button, Label, TextInput } from "flowbite-react";
 import { useBidStore } from "@/components/BidStoreProvider";
+import { VerifiedAlreadyLink } from "@/components/VerifiedAlreadyLink";
+import { useCurrentHighBid } from "@/hooks/useCurrentHighBid";
 import { placeBid } from "@/lib/bid-actions";
 import { signInReturningTo } from "@/lib/auth-actions";
 import { formatCurrency } from "@/lib/format";
 import { toastActionError, toastError, toastSuccess, toastWarning } from "@/lib/toast";
-import type { BidStatus } from "@/types/bid";
 
 interface BidPanelProps {
   auctionId: string;
@@ -26,8 +26,6 @@ interface BidFormValues {
   amount: number;
 }
 
-const ACCEPTED_STATUSES: ReadonlySet<BidStatus> = new Set(["Accepted", "AcceptedBelowReserve"]);
-
 /**
  * Bid input + submit (Task 8.1). Client Component: needs `react-hook-form`,
  * the Zustand bid store, and interactive submit/loading state, all of which
@@ -43,18 +41,11 @@ const ACCEPTED_STATUSES: ReadonlySet<BidStatus> = new Set(["Accepted", "Accepted
  * no changes needed here.
  */
 export function BidPanel({ auctionId, isLive, initialHighBid, isSignedIn, isSeller, isEmailVerified }: BidPanelProps) {
-  const bids = useBidStore((state) => state.bids);
   const prependBid = useBidStore((state) => state.prependBid);
 
-  // Live current-high-bid guidance: starts from the server-rendered value,
-  // then tracks whatever the store has seen since (this bidder's own
-  // Accepted/AcceptedBelowReserve bids today; every other bidder's via
-  // SignalR once Task 8.2/8.3 lands). UX guidance only -- the backend is
-  // the sole authority on what actually counts (Requirements §3.3).
-  const highBid = useMemo(() => {
-    const accepted = bids.filter((bid) => ACCEPTED_STATUSES.has(bid.bidStatus)).map((bid) => bid.amount);
-    return accepted.length === 0 ? initialHighBid : Math.max(initialHighBid ?? 0, ...accepted);
-  }, [bids, initialHighBid]);
+  // Live current-high-bid guidance. UX only -- the backend is the sole
+  // authority on what actually counts (Requirements §3.3).
+  const highBid = useCurrentHighBid(initialHighBid);
 
   const minBid = (highBid ?? 0) + 1;
 
@@ -136,7 +127,8 @@ export function BidPanel({ auctionId, isLive, initialHighBid, isSignedIn, isSell
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3" noValidate>
       {isEmailVerified === false && (
         <p className="text-sm text-amber-700">
-          Verify your email address to place a bid -- check your inbox for the confirmation link.
+          Verify your email address to place a bid -- check your inbox for the confirmation link.{" "}
+          <VerifiedAlreadyLink returnTo={`/auctions/${auctionId}`} />
         </p>
       )}
 

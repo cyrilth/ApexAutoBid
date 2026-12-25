@@ -31,6 +31,11 @@ export interface BidState {
    * doesn't need the extra live-update visual too.
    */
   latestLiveBidId: string | null;
+  /**
+   * Bids dropped via `removeBid`. `useCurrentHighBid` needs them to tell that the
+   * server-rendered high bid came from a bid that no longer exists.
+   */
+  removedBids: Bid[];
 }
 
 export interface BidActions {
@@ -72,6 +77,7 @@ export const createBidStore = (initialBids: Bid[] = []) => {
   return createStore<BidStore>()((set) => ({
     bids: initialBids,
     latestLiveBidId: null,
+    removedBids: [],
     setBids: (bids) => set({ bids }),
     prependBid: (bid) =>
       set((state) => {
@@ -91,6 +97,7 @@ export const createBidStore = (initialBids: Bid[] = []) => {
     removeBid: (bidId) =>
       set((state) => ({
         bids: state.bids.filter((bid) => bid.id !== bidId),
+        removedBids: [...state.removedBids, ...state.bids.filter((bid) => bid.id === bidId)],
         // If the removed bid was the current pulse target, its row unmounts and BidHistory's
         // onAnimationEnd never fires for it -- clear the target here so it can't go stale.
         latestLiveBidId: state.latestLiveBidId === bidId ? null : state.latestLiveBidId,

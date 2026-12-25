@@ -37,6 +37,10 @@ a.navbar-brand, a.btn, a.dropdown-item {
     background-color: var(--apexautobid-primary);
     border-color: var(--apexautobid-primary);
 }
+/* The a.btn rule above outranks Bootstrap's own .btn-primary text color. */
+a.btn-primary {
+    color: #fff;
+}
 .btn-primary:hover {
     background-color: var(--apexautobid-primary-hover);
     border-color: var(--apexautobid-primary-hover);

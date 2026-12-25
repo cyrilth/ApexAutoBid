@@ -17,13 +17,13 @@
          start without an MT_LICENSE key; 8.x remains Apache 2.0. Kept in lockstep with the
          MassTransit/MassTransit.RabbitMQ version above. -->
     <PackageReference Include="MassTransit.MongoDb" Version="8.5.10" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.9" />
-    <!-- Security pin: Microsoft.AspNetCore.OpenApi 10.0.9 pulls Microsoft.OpenApi 2.0.0
-         transitively, which has a high-severity advisory (GHSA-v5pm-xwqc-g5wc — stack
-         overflow on a circular $ref). Override with the latest patched 2.x (>= 2.7.5).
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- Security pin: keeps Microsoft.OpenApi on a release patched against GHSA-v5pm-xwqc-g5wc
+         (high severity, stack overflow on a circular $ref; fixed in 2.7.5). Must not go below
+         the 2.13.0 floor that Microsoft.AspNetCore.OpenApi 10.0.16 declares (NU1605).
          Stays on the 2.x line because ASP.NET Core 10's OpenAPI stack (incl. its source
          generator) is built against Microsoft.OpenApi 2.x; 3.x is a .NET 11 change. -->
-    <PackageReference Include="Microsoft.OpenApi" Version="2.9.0" />
+    <PackageReference Include="Microsoft.OpenApi" Version="2.13.1" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.16.7" />
   </ItemGroup>
 
