@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { Button, HelperText, Label, TextInput } from "flowbite-react";
+import { LocalDateTime } from "@/components/LocalDateTime";
 import { updateDurationSettings } from "@/lib/admin-settings-actions";
 import { toastActionError, toastSuccess } from "@/lib/toast";
 import { formatMsAsTimeSpan, msToParts, parseTimeSpanMs, partsToMs } from "@/lib/timespan";
@@ -165,9 +166,13 @@ export function DurationSettingsForm({ initial }: { initial: DurationSettings })
       </form>
 
       <p className="text-sm text-slate-500">
-        {settings.updatedBy && settings.updatedAt
-          ? `Last updated by ${settings.updatedBy} on ${new Date(settings.updatedAt).toLocaleString()}.`
-          : "Using the platform's configured defaults -- never overridden by an admin."}
+        {settings.updatedBy && settings.updatedAt ? (
+          <>
+            Last updated by {settings.updatedBy} on <LocalDateTime value={settings.updatedAt} />.
+          </>
+        ) : (
+          "Using the platform's configured defaults -- never overridden by an admin."
+        )}
       </p>
     </div>
   );
